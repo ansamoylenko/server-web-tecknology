@@ -8,3 +8,4 @@
 | Чекинатор 1 (hour), Задание недели 5 | [hour](hour) | https://hour.194-226-122-184.sslip.io |
 | Чекинатор 2 (чанки) | [chunks](chunks) | ответ: 12 |
 | Чекинатор Zipper | [zipper](zipper) | https://zipper.194-226-122-184.sslip.io |
+| Чекинатор ключей | [keys](keys) | https://keys.194-226-122-184.sslip.io |
