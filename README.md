@@ -7,3 +7,4 @@
 | Задание недели 1 | [week1](week1) | https://week1.194-226-122-184.sslip.io/ |
 | Чекинатор 1 (hour), Задание недели 5 | [hour](hour) | https://hour.194-226-122-184.sslip.io |
 | Чекинатор 2 (чанки) | [chunks](chunks) | ответ: 12 |
+| Чекинатор Zipper | [zipper](zipper) | https://zipper.194-226-122-184.sslip.io |
