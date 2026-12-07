@@ -1,0 +1,12 @@
+[Unit]
+Description=SWT week1
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node /srv/week1/server.js
+Environment=PORT=3001
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target
