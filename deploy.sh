@@ -10,7 +10,7 @@ HOST=root@194.226.122.184
 DOMAIN="$NAME.194-226-122-184.sslip.io"
 
 ssh $HOST "mkdir -p /srv/$NAME"
-rsync -a --delete --exclude node_modules --exclude .cache --exclude README.md "$SRC/" $HOST:/srv/$NAME/
+rsync -a --delete --exclude node_modules --exclude .cache --exclude README.md --exclude .env "$SRC/" $HOST:/srv/$NAME/
 
 ssh $HOST bash -s <<EOF
 set -e
@@ -27,6 +27,7 @@ After=network.target
 WorkingDirectory=/srv/$NAME
 ExecStart=/usr/bin/node /srv/$NAME/${ENTRY:-server.js}
 Environment=PORT=$PORT
+EnvironmentFile=-/srv/$NAME/.env
 Restart=always
 User=www-data
 
