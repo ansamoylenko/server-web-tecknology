@@ -1,0 +1,34 @@
+services:
+  db:
+    image: mariadb:10.11
+    restart: always
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+
+  wordpress:
+    image: wordpress:6.7-php8.3-apache
+    restart: always
+    depends_on:
+      - db
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', 'https://week8.194-226-122-184.sslip.io/wordpress');
+        define('WP_SITEURL', 'https://week8.194-226-122-184.sslip.io/wordpress');
+        $$_SERVER['HTTPS'] = 'on';
+    volumes:
+      - wp:/var/www/html
+
+volumes:
+  db:
+  wp:

@@ -16,3 +16,4 @@
 | Задание недели 4 | [week4](week4) | https://week4.194-226-122-184.sslip.io/ |
 | Задание недели 6 / недели 5 (Express) | [week6](week6) | https://week6.194-226-122-184.sslip.io/ |
 | Задание недели 7 | [week7](week7) | https://week7.194-226-122-184.sslip.io/ |
+| Задание недели 8 | [week8](week8) | https://week8.194-226-122-184.sslip.io/ |
