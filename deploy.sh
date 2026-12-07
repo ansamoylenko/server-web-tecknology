@@ -25,7 +25,7 @@ After=network.target
 
 [Service]
 WorkingDirectory=/srv/$NAME
-ExecStart=/usr/bin/node /srv/$NAME/server.js
+ExecStart=/usr/bin/node /srv/$NAME/${ENTRY:-server.js}
 Environment=PORT=$PORT
 Restart=always
 User=www-data
