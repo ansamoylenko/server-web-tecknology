@@ -1,106 +1,148 @@
-export default (express, pool) => {
+export default (express, pool, crypto, { login, fullName, token }) => {
   const app = express();
-  const LOGIN = 'ansamoylenko';
+
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+  const COLUMNS = 'id, owner_login, title, done, run_id, created_at';
+
+  const toTask = row => ({
+    id: row.id,
+    ownerLogin: row.owner_login,
+    title: row.title,
+    done: row.done,
+    runId: row.run_id,
+    createdAt: row.created_at.toISOString(),
+  });
+
+  class HttpError extends Error {
+    constructor(status, message) {
+      super(message);
+      this.status = status;
+    }
+  }
+  const bad = message => new HttpError(400, message);
+
+  const checkTitle = title => {
+    if (typeof title !== 'string') throw bad('title должен быть строкой');
+    const trimmed = title.trim();
+    if (trimmed.length < 1 || trimmed.length > 200) throw bad('title: от 1 до 200 символов после trim');
+    return trimmed;
+  };
+  const checkRunId = runId => {
+    if (typeof runId !== 'string' || !RUN_ID.test(runId)) throw bad('runId: 1-64 символа из A-Z, a-z, 0-9, _, -');
+    return runId;
+  };
+  const checkBody = (body, allowed) => {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw bad('Тело должно быть JSON-объектом');
+    const extra = Object.keys(body).filter(k => !allowed.includes(k));
+    if (extra.length) throw bad(`Лишние поля: ${extra.join(', ')}`);
+    return body;
+  };
+  const checkId = id => {
+    if (!UUID.test(id)) throw bad('id должен быть UUID');
+    return id;
+  };
+
+  // ошибки БД отдаём как 503, свои — со своим статусом
+  const handle = fn => (req, res, next) => fn(req, res).catch(next);
 
   app.use((req, res, next) => {
     res.set({
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,OPTIONS,DELETE',
-      'Access-Control-Allow-Headers': 'Content-Type,Accept,Access-Control-Allow-Headers,x-author,ngrok-skip-browser-warning',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,Authorization,Accept',
     });
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
 
-  app.use(express.json());
+  app.get('/login/', (req, res) => {
+    res.type('text/plain').send(login);
+  });
+
   app.use(express.static(new URL('./public', import.meta.url).pathname));
 
-  app.get('/login', (req, res) => {
-    res.type('text/plain').send(LOGIN);
-  });
+  const api = express.Router();
+  const expected = crypto.createHash('sha256').update(token).digest();
 
-  const parseId = (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      res.status(400).json({ error: 'id должен быть положительным целым' });
-      return null;
+  api.use((req, res, next) => {
+    const [scheme, value] = (req.get('Authorization') || '').split(' ');
+    const given = crypto.createHash('sha256').update(value || '').digest();
+    if (scheme !== 'Bearer' || !value || !crypto.timingSafeEqual(given, expected)) {
+      return res.status(401).json({ error: 'Нужен заголовок Authorization: Bearer <токен>' });
     }
-    return id;
-  };
-
-  const checkTitle = title => typeof title === 'string' && title.trim() !== '' && title.length <= 500;
-
-  app.get('/todos', async (req, res, next) => {
-    try {
-      const { done } = req.query;
-      const { rows } = done === 'true' || done === 'false'
-        ? await pool.query('SELECT * FROM todos WHERE done = $1 ORDER BY id', [done === 'true'])
-        : await pool.query('SELECT * FROM todos ORDER BY id');
-      res.json(rows);
-    } catch (err) { next(err); }
+    next();
   });
 
-  app.get('/todos/:id', async (req, res, next) => {
-    const id = parseId(req, res);
-    if (!id) return;
-    try {
-      const { rows } = await pool.query('SELECT * FROM todos WHERE id = $1', [id]);
-      if (!rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-      res.json(rows[0]);
-    } catch (err) { next(err); }
+  api.use(express.json({ limit: '10kb' }));
+
+  api.get('/author/', (req, res) => {
+    res.json({ login, fullName });
   });
 
-  app.post('/todos', async (req, res, next) => {
-    const { title, done = false } = req.body || {};
-    if (!checkTitle(title)) return res.status(400).json({ error: 'title — непустая строка до 500 символов' });
-    if (typeof done !== 'boolean') return res.status(400).json({ error: 'done должен быть boolean' });
-    try {
-      const { rows } = await pool.query('INSERT INTO todos (title, done) VALUES ($1, $2) RETURNING *', [title.trim(), done]);
-      res.status(201).location(`/todos/${rows[0].id}`).json(rows[0]);
-    } catch (err) { next(err); }
-  });
+  api.post('/tasks/', handle(async (req, res) => {
+    const body = checkBody(req.body, ['title', 'runId']);
+    const title = checkTitle(body.title);
+    const runId = checkRunId(body.runId);
+    const { rows } = await pool.query(
+      `INSERT INTO tasks (owner_login, title, run_id) VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+      [login, title, runId],
+    );
+    res.status(201).json(toTask(rows[0]));
+  }));
 
-  const update = partial => async (req, res, next) => {
-    const id = parseId(req, res);
-    if (!id) return;
-    const { title, done } = req.body || {};
-    if (!partial && (title === undefined || done === undefined)) {
-      return res.status(400).json({ error: 'PUT требует title и done' });
-    }
-    if (title !== undefined && !checkTitle(title)) return res.status(400).json({ error: 'title — непустая строка до 500 символов' });
-    if (done !== undefined && typeof done !== 'boolean') return res.status(400).json({ error: 'done должен быть boolean' });
-    try {
-      const { rows } = await pool.query(
-        'UPDATE todos SET title = COALESCE($2, title), done = COALESCE($3, done) WHERE id = $1 RETURNING *',
-        [id, title === undefined ? null : title.trim(), done === undefined ? null : done],
-      );
-      if (!rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-      res.json(rows[0]);
-    } catch (err) { next(err); }
-  };
+  api.get('/tasks/', handle(async (req, res) => {
+    if (req.query.runId === undefined) throw bad('Нужен параметр runId');
+    const runId = checkRunId(req.query.runId);
+    const { rows } = await pool.query(
+      `SELECT ${COLUMNS} FROM tasks WHERE owner_login = $1 AND run_id = $2 ORDER BY created_at, id`,
+      [login, runId],
+    );
+    res.json(rows.map(toTask));
+  }));
 
-  app.put('/todos/:id', update(false));
-  app.patch('/todos/:id', update(true));
+  api.get('/tasks/:id/', handle(async (req, res) => {
+    const id = checkId(req.params.id);
+    const { rows } = await pool.query(`SELECT ${COLUMNS} FROM tasks WHERE id = $1 AND owner_login = $2`, [id, login]);
+    if (!rows.length) throw new HttpError(404, 'Дело не найдено');
+    res.json(toTask(rows[0]));
+  }));
 
-  app.delete('/todos/:id', async (req, res, next) => {
-    const id = parseId(req, res);
-    if (!id) return;
-    try {
-      const { rowCount } = await pool.query('DELETE FROM todos WHERE id = $1', [id]);
-      if (!rowCount) return res.status(404).json({ error: 'Задача не найдена' });
-      res.sendStatus(204);
-    } catch (err) { next(err); }
-  });
+  api.patch('/tasks/:id/', handle(async (req, res) => {
+    const id = checkId(req.params.id);
+    const body = checkBody(req.body, ['title', 'done']);
+    if (!Object.keys(body).length) throw bad('Нужно хотя бы одно из полей: title, done');
+    const title = body.title === undefined ? null : checkTitle(body.title);
+    if (body.done !== undefined && typeof body.done !== 'boolean') throw bad('done должен быть boolean');
+    const { rows } = await pool.query(
+      `UPDATE tasks SET title = COALESCE($3, title), done = COALESCE($4, done)
+       WHERE id = $1 AND owner_login = $2 RETURNING ${COLUMNS}`,
+      [id, login, title, body.done ?? null],
+    );
+    if (!rows.length) throw new HttpError(404, 'Дело не найдено');
+    res.json(toTask(rows[0]));
+  }));
 
-  app.use((req, res) => {
+  api.delete('/tasks/:id/', handle(async (req, res) => {
+    const id = checkId(req.params.id);
+    const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1 AND owner_login = $2', [id, login]);
+    if (!rowCount) throw new HttpError(404, 'Дело не найдено');
+    res.status(204).end();
+  }));
+
+  api.use((req, res) => {
     res.status(404).json({ error: 'Маршрут не найден' });
   });
 
-  app.use((err, req, res, next) => {
+  api.use((err, req, res, next) => {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Некорректный JSON' });
+    if (err.type === 'entity.too.large') return res.status(400).json({ error: 'Слишком большое тело' });
     console.error(err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    res.status(503).json({ error: 'База данных недоступна' });
   });
+
+  app.use('/api', api);
 
   return app;
 };
