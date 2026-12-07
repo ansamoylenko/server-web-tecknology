@@ -11,3 +11,4 @@
 | Чекинатор ключей | [keys](keys) | https://keys.194-226-122-184.sslip.io |
 | Чекинатор размеров изображения | [size](size) | https://size.194-226-122-184.sslip.io |
 | Чекинатор send | [send](send) | https://send.194-226-122-184.sslip.io |
+| Задание недели 2 | [week2](week2) | https://week2.194-226-122-184.sslip.io/ |
