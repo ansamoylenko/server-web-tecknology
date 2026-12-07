@@ -13,3 +13,4 @@
 | Чекинатор send | [send](send) | https://send.194-226-122-184.sslip.io |
 | Задание недели 2 | [week2](week2) | https://week2.194-226-122-184.sslip.io/ |
 | Задание недели 3 | [week3](week3) | https://week3.194-226-122-184.sslip.io/ |
+| Задание недели 4 | [week4](week4) | https://week4.194-226-122-184.sslip.io/ |
